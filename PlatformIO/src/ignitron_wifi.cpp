@@ -1106,7 +1106,7 @@ void setupUI()
   ota_config_t ocfg = otaDefaultConfig();
   ocfg.fwVersion  = FW_VERSION;
   ocfg.product    = "usb2ip";
-  ocfg.githubRepo = "adamforbes92/usb2ip"; // Releases/ + releases.json for "Check for updates"
+  ocfg.githubRepo = "Forbes-Automotive/usb2ip"; // Releases/ + releases.json for "Check for updates"
   ocfg.verbose    = true;       // routed through the [OTA] serial tag
   otaManagerInit(&ocfg);
 

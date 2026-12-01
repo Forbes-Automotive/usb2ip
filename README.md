@@ -197,7 +197,7 @@ Everything happens on the **OTA** tab; USB is only needed for the very first ins
 interface is ever lost.
 
 - **Update from GitHub**: press **Check for updates**. The page reads the release list from
-  [`adamforbes92/usb2ip`](https://github.com/adamforbes92/usb2ip) (`Releases/releases.json` plus the `V…`
+  [`Forbes-Automotive/usb2ip`](https://github.com/Forbes-Automotive/usb2ip) (`Releases/releases.json` plus the `V…`
   folders), shows *Installed* vs. *Latest* (older and beta releases sit behind a tick-box, for rolling
   back), then installs the selected version in six tracked steps: download and flash the web UI, verify
   it, download and flash the firmware, reboot. The browser needs internet *while it can still reach the
