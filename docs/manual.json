@@ -1,0 +1,32 @@
+{
+  "product": "usb2ip",
+  "subtitle": "Installation & Assembly Manual",
+  "firmware": "2.1",
+  "repo": "https://github.com/Forbes-Automotive/usb2ip",
+  "pdf_name": "usb2ip-Installation-Manual",
+  "cover_image": "Images/usb2ipUI.png",
+  "vars": {
+    "repo_name": "Forbes-Automotive/usb2ip",
+    "repo_url": "https://github.com/Forbes-Automotive/usb2ip",
+    "fuse": "a 2 A or 3 A fuse",
+    "power_feed": "Wire the usb2ip to **ignition-switched 12 V** (live only with the ignition on), not a permanent feed. The 5-minute idle timer only switches the ECU's USB port off: the board itself stays on as long as it has power.",
+    "disclaimer_extra": "**ECU access.** The usb2ip passes your tuning software's connection to the ECU over WiFi, and can read and clear the ECU's fault memory itself. Writing a tune over a wireless link carries more risk than a cable: do it with the car parked, the ignition on and a steady supply, and use the USB-C piggyback port for anything critical. Forbes Automotive accepts no responsibility for a failed write, a damaged tune or anything that follows from it."
+  },
+  "plugs": [
+    {
+      "id": "power",
+      "type": "xh",
+      "pins": 2,
+      "title": "Power plug (JST PH 2-pin)",
+      "subtitle": "Plug face, latch up. No + / − marks on the board: check with a meter.",
+      "labels": [
+        "+12 V",
+        "Ground"
+      ],
+      "colours": [
+        "red",
+        "black"
+      ]
+    }
+  ]
+}

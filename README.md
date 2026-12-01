@@ -18,6 +18,8 @@ everything down so nothing is left energised.
 
 ---
 
+**Installation & Assembly Manual:** [read it on GitHub](docs/INSTALLATION.md) or [download the print-ready PDF](docs/usb2ip-Installation-Manual.pdf): plugs and pins, wiring, fitting and first setup, step by step.
+
 ## Features
 
 - **Wireless USB/IP bridge**: the ESP32-S3 hosts the ECU on its native USB and exports it over its own
