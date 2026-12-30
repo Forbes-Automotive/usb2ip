@@ -2,15 +2,19 @@
 
 **Get one ready-built:** [usb2ip at Forbes Automotive](https://forbes-automotive.com/products/usb2ip?utm_source=github&utm_medium=readme&utm_campaign=usb2ip) · More boards and guides at [forbes-automotive.com](https://forbes-automotive.com/?utm_source=github&utm_medium=readme&utm_campaign=usb2ip).
 
-**A wireless USB/IP bridge and live-gauge dashboard for an aftermarket ECU, powered by an ESP32-S3.**
+> [!NOTE]
+> **Firmware 2.3 (beta).** Tested on the bench with a USB memory stick (reads) and a can2gauge, not yet with an ECU.
+
+**A wireless USB/IP bridge and live-gauge dashboard for Ignitron, MaxxECU, Link G4X/G5, Haltech Elite/Nexus and ECUMaster EMU PRO ECUs, powered by an ESP32-S3.**
 
 usb2ip lets a Windows laptop talk to a USB ECU (*Ignitron*) **over WiFi** using the standard
 [USB/IP](https://usbip.sourceforge.net/) protocol, so no cable to the car is needed. The built-in web
 dashboard shows live engine gauges. When you *do* want a wired connection, plug a USB-C cable into the
 piggyback port and the board hands the ECU straight to your laptop, stepping the WiFi bridge out of the way.
 
-An automotive-grade buck supply runs the whole thing from the car, and a 5-minute idle timer powers
-everything down so nothing is left energised.
+An automotive-grade buck supply runs it from the car's **ignition-switched 12 V** (not a permanent feed),
+and a 5-minute idle timer cuts the ECU's USB power when nothing is using it. The board itself stays on for
+as long as it has power.
 
 ![usb2ip web UI: dashboard, gauges, WiFi, diagnostics, USB capture, fault codes, data logger and OTA](Images/usb2ipUI.png)
 
@@ -24,17 +28,28 @@ everything down so nothing is left energised.
 
 - **Wireless USB/IP bridge**: the ESP32-S3 hosts the ECU on its native USB and exports it over its own
   WiFi access point on TCP `3240`. Attach it on the laptop with `usbip` / `usbip-win2`.
-- **Piggyback USB-C passthrough**: plug a laptop into the USB-C port and an FSUSB42 chip routes the ECU
+- **Piggyback USB-C passthrough**: plug a laptop into the vertical USB-C port and an FSUSB42 chip routes the ECU
   directly to the laptop at full speed.
 - **Live web gauges**: a dark, phone-friendly dashboard served straight from the board. Any of the ECU's
-  384 channels, named and scaled exactly as Ignitron's own log viewer shows them (the catalogue is
-  extracted from `Ignitron.exe`, and the wire layout is verified byte-for-byte against a real log).
+  384 channels, named and scaled exactly as Ignitron's own log viewer shows them (the channel list ships
+  with the firmware, and the wire layout is checked byte-for-byte against logs from a real ECU).
 - **Automatic USB switching**: senses USB-C going in and out and switches the ECU between the ESP and
   USB-C on its own.
 - **5-minute idle shutdown**: with no WiFi activity the ECU's 5V rail is cut, so the ECU sees an
   unplugged host and draws nothing.
+- **Wakes for can2gauge (2.2)**: a can2gauge with *ECU over WiFi* switched on asks for data every 2 s. usb2ip then
+  powers the ECU and starts reading it by itself, with no phone or laptop connected, and sends the values to the
+  gauge. It never starts a read while a PC is using the ECU over USB/IP. When the gauges stop asking (ignition off),
+  the 5-minute idle shutdown runs as normal. Both must be on the same WiFi channel (1 by default).
+- **Sends a gauge only what it shows (2.3, with can2gauge 1.7.35)**: the gauge asks for the channels on its pages
+  ("throttle, ignition, injector duty") and gets those, 20 times a second. The full channel list (names, units,
+  scaling, range) goes over once, so every channel can be searched and added as a gauge,
+  and again by itself whenever a usb2ip update changes any of it. An older can2gauge in range
+  still gets every channel, all the time. Measured with 6 channels: 21 packets a second instead of 83.
 - **Fault codes and data logging**: read and clear the ECU's stored fault memory, and log any channels to
   the board's flash or straight into the browser.
+- **ECU auto-detect that remembers (2.3)**: the ECU found on USB-A is saved, so its gauge library is ready at the
+  next power-up. *Settings → ECU → Detect ECU now* also finds a Haltech Elite or EMU PRO adapter.
 - **Status LED**: slow flash = nothing on USB-A, double blink = device connected and idle, fast blink =
   transferring, solid = handed to USB-C.
 - **Raw frame tap**: a second TCP port (or the dashboard) records every raw ECU transfer.
@@ -43,6 +58,9 @@ everything down so nothing is left energised.
 ---
 
 ## Getting started (Windows)
+
+> [!TIP]
+> Fitting one? The **[Installation & Assembly Manual](docs/INSTALLATION.md)** ([PDF](docs/usb2ip-Installation-Manual.pdf)) covers the power plug, wiring and first setup step by step.
 
 The Ignitron ECU is a **Microchip USB device driven by `libusb-win32`** (installed by the Ignitron tuning
 software or Zadig). Over WiFi it appears as a *virtual* USB device, so you need the USB/IP client **and**
@@ -92,8 +110,49 @@ stub driver intercepts. Each resets endpoint data toggles on the device, and ESP
 by tearing down and re-creating the interface's pipes; the bridge does that transparently, cancelling and
 resubmitting any URB a driver keeps parked on the interface meanwhile.
 
+**FTDI cables (2.1, e.g. a VCDS interface).** An FTDI chip answers its read every latency-timer tick
+(1 ms for these cables) even when idle, with a 2-byte status packet. Over WiFi each of those was a full round trip,
+~1000 a second. The bridge now answers only status packets that say something new (a line error, the
+transmitter going empty, a modem-line change) plus one at least every 32 ms, and re-arms the read on the
+cable itself for the rest, so data goes straight out with a read always waiting. `-D
+USBIP_FTDI_STATUS_HOLD_MS=0` turns it off. The DTR/RTS hold-off (`USBIP_LINE_STATE_HOLD_MS`, 25 ms) stays: it
+is what makes esptool's auto-reset work through the bridge. More notes are in `docs/`.
+
 Limits: one device at a time, no isochronous endpoints (audio/video), at most 7 data endpoints (DWC
-host-channel count), and IN URBs up to 64 KB.
+host-channel count), and IN URBs up to 1 MB (64 KB before 2.3).
+
+### Speed (2.3)
+
+The USB port is Full Speed, so about 1.1 MB/s is the ceiling whatever the WiFi does. 2.3 removes waiting:
+the bridge wakes the moment USB or WiFi has something (it used to look every 1 ms), a memory stick's block
+reads go out over WiFi while the rest is still being read, header and data leave in one packet, and the
+TCP window and WiFi buffers are doubled. Measured with the same memory stick, board and router (reads, KB/s):
+
+| read size | 2.2 | 2.3 |
+|---:|---:|---:|
+| 4 KB | 270 | 290 |
+| 16 KB | 561 | 624 |
+| 64 KB | 624 | 939 |
+| 128 KB | failed (64 KB limit) | 1016 |
+
+At the big sizes the bridge is waiting for the USB device, not the WiFi. Small reads are limited by the round trip
+(about 4 to 5 ms). Writing to a stick has not been measured.
+
+**WiFi stalls and Ignitron.** Ignitron waits a short time for a read and then reads again without asking the ECU again, so a
+reply lost to a longer stall used to leave it waiting for data that never came. The bridge now keeps the last reply
+for that retry. *Diagnostics → PC read timeouts* counts them: 0 means the WiFi kept up.
+
+While data is moving, the serial console prints a line every 2 s: KB/s each way and what the bridge was
+waiting for (USB device, WiFi, or the PC). To measure without `usbip-win2`, put a memory stick on USB-A and
+run the read-only benchmark (it never writes to the stick):
+
+```powershell
+py tools/usbip_bench.py 192.168.1.1
+```
+
+The PC can be on the board's own WiFi, or on the same router as the board (OTA tab → Home WiFi). On the
+current PCB the USB-C sense can read "plugged in" with only the programming port connected (a back-feed fault, not a
+shared line), which hands USB-A over to the laptop port: set **Settings → USB routing** to WiFi first.
 
 ---
 
@@ -224,12 +283,13 @@ so the ECU rail can't be cut mid-write.
 
 ## Hardware
 
-Custom ESP32-S3 board: **WROOM-1-N16R8** (LCSC C2913202), 16 MB flash and 8 MB octal PSRAM. The PSRAM is
-fitted but left switched off: the USB host's DMA needs internal memory, and GPIO35 to 37 are the PSRAM
-bus, so nothing else uses them. Power comes from the car through an input-protected buck (TPS62933,
+Custom ESP32-S3 board: **WROOM-1-N16R8** (LCSC C2913202), 16 MB flash and 8 MB octal PSRAM. The PSRAM
+holds the web page's and large USB reads' buffers (since 2.1); USB DMA still uses internal memory. GPIO35 to
+37 are the PSRAM bus, so nothing else uses them. Power comes from the car through an input-protected buck (TPS62933,
 6.5 to 24 V → 5 V) and an AMS1117 3.3 V regulator. The ECU lives on a **USB-A** port whose 5V is a
-switched rail; a **USB-C** port is the piggyback laptop connection. The two 5V sources are joined through
-CH213K ideal-diode e-fuses.
+switched rail. There are two USB-C ports: the **vertical** one is the piggyback laptop connection, and the
+**flat (horizontal)** one is for programming, the serial console and bench power. The two 5V sources are
+joined through CH213K ideal-diode e-fuses.
 
 ### GPIO map
 
@@ -342,13 +402,12 @@ own `.ilf` logs use (`Data` block index). No sync word, no checksum: the transfe
 The 64 B block is the knock/lambda DSP's variables; the 704 B block is everything else.
 
 The channel catalogue itself (name, unit, decimals, multiplier, offset and dial range for all 384
-channels, plus the 303 "status bit" definitions) is not reverse-engineered from data at all. It is read
-straight out of the installed `Ignitron.exe`, which carries it as a Windows string table
-(ID `6000 + channel`, plus `7000 + n` for `name, channel, bit`) and a `float[512][7]` table next to the
-code that formats values for the log viewer:
+channels, plus the 303 "status bit" definitions) comes from Ignitron's own channel list, which holds it as
+a string table (ID `6000 + channel`, plus `7000 + n` for `name, channel, bit`) and a `float[512][7]`
+table used when formatting values for the log viewer:
 
 ```
-engineering = (raw × mult + offset) / 10^decimals     raw = int16 if the display minimum < 0, else uint16
+engineering = (raw × mult + offset) / 10^decimals     raw = int16 if the row's sign flag is set, else uint16
 ```
 
 `tools/verify_map.py` then checks the whole thing against a real session: a tapcap capture
@@ -362,27 +421,27 @@ paired sample-for-frame on the ECU's own frame counter (channel 347). Result:
 | 4 (32, 381, 382, 383) | computed by the PC into the log (AFR = λ × stoich, USB timing, timestamp); the ECU sends 0 |
 
 and the viewer's displayed values (`tools/ignitron_channels.txt`, transcribed at one cursor) reproduce
-from the log's raw values with the exe's table for every channel whose value wasn't jittering between
+from the log's raw values with that table for every channel whose value wasn't jittering between
 samples.
 
 Regenerating the firmware table from scratch:
 
 ```powershell
-py tools/ignitron_exe_extract.py          # Ignitron.exe -> tools/ignitron_channels.csv + ignitron_bits.csv
+py tools/ignitron_exe_extract.py          # builds tools/ignitron_channels.csv + ignitron_bits.csv
 py tools/verify_map.py LOG.ilf CAPTURE.bin # optional: prove it on a fresh session
 py tools/make_channel_map.py               # -> tools/channel_map.csv (keys, groups, defaults)
 py tools/gen_gauges.py                     # -> include/gauges_table.h
 ```
 
-Caveats worth knowing: the exe rewrites a few table rows at runtime from the loaded tune (the CAN torque
+Caveats worth knowing: Ignitron's PC software rewrites a few table rows at runtime from the loaded tune (the CAN torque
 channels are re-scaled to the tune's MDI torque value, user-defined sensors get their own calibration),
 so those rows carry the compile-time defaults; and the viewer converts km/h to mph when told to, the ECU
 always sends km/h.
 
 ### Session handshake, tune reads and the "password protect" feature
 
-The same exe read routine that polls live data also does the session start and the tune download, so all
-of it is now understood from the code rather than guessed from captures:
+The same read routine that polls live data also does the session start and the tune download. This is
+what bench captures show:
 
 - **Session start** (what **Launch Gauges** replays): `E0` read of bank 1 word 0, `E2` reads of bank 1
   words 5 and 0x141, `E4` read of word 0x100, then four `F2` "select address" writes each followed by an
@@ -396,7 +455,7 @@ of it is now understood from the code rather than guessed from captures:
   each reply in whole 64-byte packets. The 8 header bytes and the first 56 bytes of the block share the
   first packet, and the tail is padded to a packet boundary with whatever memory follows: 712 → 768 bytes
   for the main block, 72 → 128 for the DSP block. The firmware reads the padded reply as one transfer and
-  takes the block from byte 8 (`gauge_poll_task`). Ignitron.exe reads "8 bytes, then the block", which
+  takes the block from byte 8 (`gauge_poll_task`). Ignitron's PC software reads "8 bytes, then the block", which
   only lands aligned because the Windows host drops the rest of that first packet; ESP-IDF hands over the
   whole packet, which is how the first standalone attempt fed the decoder a block shifted by 56 bytes.
 - **Obfuscation, not encryption**: the tune (`F9` reads) and the bank-2/3 identity words are XORed with a
@@ -404,7 +463,7 @@ of it is now understood from the code rather than guessed from captures:
   transcription and proof). The live-data blocks are plain. The Vehicle / Owner / Tuner / Notes strings
   are **not** in the ECU at all: every capture was searched raw and decoded, and they only exist in the
   PC-side `.isf` (`tools/isf_parse.py`).
-- **Fault memory** (Logging tab → *Read* / *Clear fault memory*), from the exe's parser and a captured
+- **Fault memory** (Logging tab → *Read* / *Clear fault memory*), from a captured
   Ignitron read/clear (`faults1.bin`): the DSP table is 512 B at bank 2 word 0x200 and the CPU table
   1024 B at bank 3 word 0xC00, read with `FB` from the word before each (0x1F8 / 0xBF8, whose bytes 6..7
   are a counter). Tables are 32-byte pages of three 5-word records plus a u16 checksum of the page's other
@@ -412,7 +471,7 @@ of it is now understood from the code rather than guessed from captures:
   empty slot. Clearing writes 0xFF over both tables (`FB` with `wValue = bank | 0x80`, data as one
   bulk-OUT), reads them back, then commits per bank: `F3` writes `00 00 AA 55 …` at word 0x960 (DSP) /
   0xAE0 (CPU), `F4` + `E4` read it back. Names come from Ignitron's own fault table (`data/faults.js`,
-  generated from the exe string table).
+  generated from the channel list).
 - **Password protection** is a set of bits in channel 36 (`Protection against firmware upgrade / ECU
   write / ECU read / reading live data / ...`, see `tools/ignitron_bits.csv`). On this ECU they are all
   clear. The bridge itself is transparent, so a protected ECU still works through Ignitron; the standalone
@@ -444,7 +503,7 @@ runs.
 
 ```bash
 py tools/tapcap.py 192.168.1.1 capture.bin --quiet      # type a note + Enter to mark
-nc 192.168.1.1 3241 > capture.bin                        # or just dump it
+nc 192.168.1.1 3241 > capture.bin                        # or just save the raw stream
 ```
 
 Only one recorder can be attached at a time (the dashboard refuses to start while a TCP client is

@@ -3,6 +3,23 @@
   "latest": "2.1",
   "releases": [
     {
+      "version": "2.3",
+      "channel": "beta",
+      "date": "2026-12-30",
+      "ota": true,
+      "notes": "Beta. Faster USB over WiFi, most of all on big reads (64 KB reads 624 to 939 KB/s on the bench, and 128 KB reads now work). can2gauge asks for only the channels it shows, with their names, units and scaling, and fetches the list again when a name or unit changes. Ignitron readings that can go below zero now do. Diagnostics shows when the PC gave up waiting for the USB device. Tested with a USB memory stick and a can2gauge, not yet with a real ECU. Update can2gauge to 1.7.35 too.",
+      "firmware": {
+        "path": "V2.3/firmware.bin",
+        "size": 1940944,
+        "sha256": "94bd6d70b7d70f77908e5b8c6a038fe6f61be9e26723d89c0fb552eac9f8c3cd"
+      },
+      "filesystem": {
+        "path": "V2.3/littlefs.bin",
+        "size": 3538944,
+        "sha256": "926852212e70db0f4089e3fb5c8e0b0f96d6c7021ec282c156d9e619bd6d8c96"
+      }
+    },
+    {
       "version": "2.1",
       "channel": "stable",
       "date": "2026-11-22",
